@@ -1,8 +1,15 @@
-A repository for OSS class project
+# Jump OverFlow
 
+발판을 밟고 끝없이 위로 올라가는 Doodle Jump 스타일의 세로 스크롤 점프 게임입니다.
 
-## 개요
-Doodle Jump 기반 종 스크롤 방식 게임 개발하기
+## 주요 기능
+
+| 기능 | 설명 | 담당 |
+|---|---|---|
+| 발판·난이도 | 일반·움직이는·스프링 발판과 장애물을 생성합니다. 높이 올라갈수록 움직이는 발판과 장애물이 늘어나고, 움직이는 발판은 점점 빨라집니다. 스프링 발판은 2팀이 기여했습니다([#66](https://github.com/Nimp04/do-it-codex/pull/66)). | 장여민 |
+| 플레이어 조작 | **← / →** 또는 **A / D**로 좌우 이동하고, 발판에 착지하면 자동으로 점프합니다. **ESC**로 일시정지합니다. | 정해원 |
+| 아이템·HUD | 점프 강화, 고스트(5초간 장애물 통과), 축소(5초간 크기 축소) 아이템을 2칸 슬롯에 모아 **Space**로 사용하고 **Alt**로 순서를 바꿉니다. 점수와 아이템 슬롯을 화면에 표시합니다. | 김진우 |
+| 화면 렌더링 | 플레이어를 따라가는 카메라와 배경 스크롤, 발판·캐릭터·아이템 표시, 일시정지 메뉴 화면을 그립니다. | 조연우 |
 
 
 ## 설치 및 실행 방법 (Windows)
@@ -41,9 +48,11 @@ MVP는 GitHub Releases의 인스톨러로 설치하는 과정부터 실제 플�
 
 ## 소스에서 실행 (개발용)
 
-Python 3.12 이상을 설치하고 저장소를 내려받은 뒤, 저장소 루트에서 실행합니다.
+Python 3.12 이상을 설치한 뒤 아래 순서로 실행합니다.
 
 ```powershell
+git clone https://github.com/Nimp04/do-it-codex.git
+cd do-it-codex
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe main.py
@@ -95,11 +104,18 @@ if ($LASTEXITCODE -ne 0) { throw 'NSIS 설치 파일 빌드에 실패했습니�
 설치 EXE는 GitHub Releases에 첨부합니다.
 
 ## 팀 구성
-| 직책 | 이름 |
-| 팀장 | 조연우 |
-| 개발리드 | 정해원 |
-| 문서담당 | 장여민 |
-| 리뷰품질담당 | 김진우 |
+
+| 이름 | 역할 | GitHub |
+|---|---|---|
+| 조연우 | 팀장 | [@Nimp04](https://github.com/Nimp04) |
+| 정해원 | 개발 리드 | [@hwmacc](https://github.com/hwmacc) |
+| 장여민 | 문서 담당 | [@yeomin04](https://github.com/yeomin04) |
+| 김진우 | 리뷰·품질 담당 | [@jinwoo0710](https://github.com/jinwoo0710) |
 
 ## 기여 방법
-[보러가기](CONTRIBUTING.md), [보러가기](LICENSE) 참조
+
+기여 절차는 [CONTRIBUTING.md](CONTRIBUTING.md), 행동 수칙은 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)를 참고하세요.
+
+## 라이선스
+
+MIT License — see [LICENSE](LICENSE)
