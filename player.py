@@ -74,9 +74,9 @@ class Player:
         else:
             self.state = PlayerState.FALLING
 
-    def check_collisions(self, platforms, obstacles, items):
+    def check_collisions(self, platforms, obstacles, items, *, effects=None):
         if self._pending_motion is None:
-            return self._check_collisions(platforms, obstacles, items)
+            return self._check_collisions(platforms, obstacles, items, effects)
 
         position, velocity, remaining = self._pending_motion
         self._pending_motion = None
@@ -84,14 +84,16 @@ class Player:
         self.velocity.update(velocity)
         if remaining == 0:
             self._move(0)
-            return self._check_collisions(platforms, obstacles, items)
+            return self._check_collisions(platforms, obstacles, items, effects)
         events = []
         while remaining > 0:
             step = min(remaining, 1 / 120)
             self._move(step)
+            if effects is not None:
+                effects.tick_spring(self, step)
             if self.landing_height is not None:
                 self.landing_age += step
-            for event in self._check_collisions(platforms, obstacles, items):
+            for event in self._check_collisions(platforms, obstacles, items, effects):
                 if event["type"] == "GAME_OVER":
                     return [event]
                 if event not in events:
@@ -99,7 +101,7 @@ class Player:
             remaining -= step
         return events
 
-    def _check_collisions(self, platforms, obstacles, items):
+    def _check_collisions(self, platforms, obstacles, items, effects=None):
         """좌측 하단 기준으로 판정하며, 다른 모듈의 변경은 이벤트로 요청한다."""
         if not self.is_ghost:
             for obstacle in obstacles:
@@ -141,6 +143,8 @@ class Player:
             self.velocity.y = self.jump_speed
             if getattr(landing_platform, "type", "normal") == "spring":
                 self.velocity.y *= SPRING_JUMP_MULTIPLIER
+                if effects is not None:
+                    effects.activate_spring(self)
             self.state = PlayerState.JUMPING
 
         return events

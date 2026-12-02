@@ -20,6 +20,7 @@ SWAP_KEYS = (pygame.K_LALT, pygame.K_RALT)
 
 # 가정값: 지속시간이 명시되지 않아 5초로 임시 지정.
 GHOST_DURATION = 5.0
+SPRING_IMMUNITY_DURATION = 1.5
 SHRINK_DURATION = 5.0
 SHRINK_SIZE = (20, 20)
 
@@ -42,6 +43,7 @@ class ItemManager:
         self._use_pressed = False
         self._swap_pressed = False
         self._ghost_remaining = 0.0
+        self._spring_remaining = 0.0
         self._shrink_remaining = 0.0
         self._pre_shrink_size = None
 
@@ -50,6 +52,7 @@ class ItemManager:
         self._next_id = 1
         self._use_pressed = False
         self._swap_pressed = False
+        self._spring_remaining = 0.0
         if self._player is not None:
             self._revert_ghost(self._player)
             self._revert_shrink(self._player)
@@ -64,8 +67,21 @@ class ItemManager:
         return self.items
 
     def get_effect_times(self) -> tuple[float, float]:
-        """고스트와 소형화 효과의 남은 시간을 초 단위로 반환한다."""
-        return self._ghost_remaining, self._shrink_remaining
+        """고스트(스프링 포함)와 소형화의 남은 시간을 초 단위로 반환한다."""
+        return max(self._ghost_remaining, self._spring_remaining), self._shrink_remaining
+
+    def activate_spring(self, player):
+        self._player = player
+        self._spring_remaining = SPRING_IMMUNITY_DURATION
+        self._sync_ghost(player)
+
+    def tick_spring(self, player, dt):
+        # Player의 물리 구간마다 갱신해 착지 이전 시간은 차감하지 않는다.
+        self._spring_remaining = max(0.0, self._spring_remaining - dt)
+        self._sync_ghost(player)
+
+    def _sync_ghost(self, player):
+        player.is_ghost = self._ghost_remaining > 0 or self._spring_remaining > 0
 
     def collect(self, item_id, player, level):
         self._player = player
@@ -119,8 +135,8 @@ class ItemManager:
             # 다음 player.update()의 _move가 velocity.y로 state도 재계산한다.
             player.velocity.y = player.jump_speed + 200
         elif item_type == GHOST:
-            player.is_ghost = True
             self._ghost_remaining = GHOST_DURATION
+            self._sync_ghost(player)
         elif item_type == SHRINK:
             if self._shrink_remaining <= 0:
                 self._pre_shrink_size = player.size
@@ -143,7 +159,7 @@ class ItemManager:
 
     def _revert_ghost(self, player):
         self._ghost_remaining = 0.0
-        player.is_ghost = False
+        self._sync_ghost(player)
 
     def _revert_shrink(self, player):
         self._shrink_remaining = 0.0
