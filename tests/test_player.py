@@ -1,13 +1,15 @@
 import os
 import unittest
-from collections import Counter
-from unittest.mock import patch
+from collections import Counter, defaultdict
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import pygame
 
 from level_design import ROW_GAP, SPRING_PLATFORM_CHANCE, START_Y, Level
 from main import GameState, handle_ui_action, initialize_game, render_frame, update_game
-from player import PlayerState
+from player import Player, PlayerState
+from item import ItemManager, SPRING_IMMUNITY_DURATION
 
 
 class SpringPlatformIntegrationTests(unittest.TestCase):
@@ -92,6 +94,7 @@ class SpringPlatformIntegrationTests(unittest.TestCase):
         self.assertEqual(player.position, level.get_spawn_position())
         self.assertEqual(player.velocity, pygame.Vector2(0, 800))
         self.assertEqual(player.state, PlayerState.JUMPING)
+        self.assertEqual(game.items._spring_remaining, 0)
 
     def create_game(self):
         self.addCleanup(pygame.quit)
@@ -110,3 +113,121 @@ class SpringPlatformIntegrationTests(unittest.TestCase):
         )
         self.assertIsNotNone(platform, f"Level이 {platform_type} 발판을 생성해야 합니다.")
         return platform
+
+
+class SpringImmunityTests(unittest.TestCase):
+    def setUp(self):
+        self.manager = ItemManager()
+        self.player = Player()
+        self.player.reset((100, 100))
+        self.platform = SimpleNamespace(
+            position=pygame.Vector2(100, 80), size=(100, 15), type="spring"
+        )
+        self.hazard = SimpleNamespace(
+            position=pygame.Vector2(0, -10000), size=(600, 20000)
+        )
+
+    def land(self, platform_type="spring"):
+        self.platform.type = platform_type
+        self.player.position.update(100, 94)
+        self.player.previous_bottom = 100
+        self.player.velocity.y = -100
+        return self.player.check_collisions([self.platform], [], [], effects=self.manager)
+
+    def advance(self, dt, obstacles=()):
+        self.player.update(dt, defaultdict(bool))
+        return self.player.check_collisions([], obstacles, [], effects=self.manager)
+
+    def test_spring_activates_protection_then_collisions_resume(self):
+        self.assertEqual(SPRING_IMMUNITY_DURATION, 1.5)
+        self.assertEqual(self.land(), [])
+        self.assertEqual(self.player.velocity.y, self.player.jump_speed * 2)
+        self.assertEqual(self.manager._spring_remaining, SPRING_IMMUNITY_DURATION)
+        self.assertTrue(self.player.is_ghost)
+        self.assertEqual(self.advance(0.1, [self.hazard]), [])
+        self.assertAlmostEqual(self.manager._spring_remaining, SPRING_IMMUNITY_DURATION - 0.1)
+        self.assertEqual(self.advance(SPRING_IMMUNITY_DURATION, [self.hazard]),
+                         [{"type": "GAME_OVER"}])
+        self.assertEqual(self.manager._spring_remaining, 0)
+
+    def test_item_manager_exposes_combined_ghost_time_and_reset(self):
+        from item import GHOST, GHOST_DURATION
+
+        self.land()
+        self.assertEqual(self.manager.get_effect_times(), (1.5, 0))
+        self.manager._apply_effect(self.player, GHOST)
+        self.assertEqual(self.manager.get_effect_times(), (GHOST_DURATION, 0))
+        self.manager._tick_ghost(self.player, GHOST_DURATION - 0.5)
+        self.assertEqual(self.manager.get_effect_times(), (1.5, 0))
+        self.manager.reset()
+        self.assertEqual(self.manager.get_effect_times(), (0, 0))
+        self.assertFalse(self.player.is_ghost)
+        self.assertEqual(self.player.check_collisions([], [self.hazard], []),
+                         [{"type": "GAME_OVER"}])
+
+    def test_regular_landing_and_item_collection_still_work(self):
+        self.land("normal")
+        self.assertEqual(self.player.velocity.y, self.player.jump_speed)
+        self.assertEqual(self.manager._spring_remaining, 0)
+        self.land()
+        self.advance(0.1)
+        remaining = self.manager._spring_remaining
+        self.land("normal")
+        self.assertEqual(self.player.position.y, 95)
+        self.assertEqual(self.player.velocity.y, self.player.jump_speed)
+        self.assertEqual(self.manager._spring_remaining, remaining)
+        item = SimpleNamespace(position=self.player.position.copy(), size=(32, 32), id=7)
+        self.assertEqual(self.player.check_collisions([], [self.hazard], [item]),
+                         [{"type": "ITEM_COLLECTED", "item_id": 7}])
+
+    def test_ghost_expiry_preserves_spring_and_spring_expiry_preserves_ghost(self):
+        from item import GHOST, GHOST_DURATION, ItemManager
+
+        manager = self.manager
+        self.land()
+        manager._apply_effect(self.player, GHOST)
+        manager._tick_ghost(self.player, GHOST_DURATION + 0.1)
+        self.assertTrue(self.player.is_ghost)
+        self.assertEqual(self.player.check_collisions([], [self.hazard], []), [])
+        manager._apply_effect(self.player, GHOST)
+        self.assertEqual(self.advance(SPRING_IMMUNITY_DURATION + 0.1, [self.hazard]), [])
+        self.assertEqual(self.manager._spring_remaining, 0)
+        self.assertTrue(self.player.is_ghost)
+        manager._tick_ghost(self.player, GHOST_DURATION + 0.1)
+        self.assertEqual(self.player.check_collisions([], [self.hazard], []),
+                         [{"type": "GAME_OVER"}])
+
+    def test_spring_refresh_and_reset(self):
+        self.land()
+        self.advance(0.5)
+        self.land()
+        self.assertEqual(self.manager._spring_remaining, SPRING_IMMUNITY_DURATION)
+        self.manager.reset()
+        self.player.reset((100, 100))
+        self.assertEqual(self.manager._spring_remaining, 0)
+        self.assertEqual(self.player.check_collisions([], [self.hazard], []),
+                         [{"type": "GAME_OVER"}])
+
+    def test_pause_freezes_spring_timer(self):
+        from main import Game
+
+        self.land()
+        game = Game(self.player, Mock(), Mock(), Mock(), Mock(), GameState.PAUSED)
+        update_game(game, 10, defaultdict(bool))
+        self.assertEqual(self.manager._spring_remaining, SPRING_IMMUNITY_DURATION)
+        game.level.update.assert_not_called()
+        game.items.update.assert_not_called()
+
+    def test_one_long_frame_counts_only_time_after_spring_landing(self):
+        results = []
+        for frames in (1, 60):
+            self.manager.reset()
+            self.player.reset((100, 100))
+            self.player.velocity.y = -100
+            for _ in range(frames):
+                self.player.update(0.5 / frames, defaultdict(bool))
+                self.player.check_collisions([self.platform], [], [], effects=self.manager)
+            results.append(self.manager._spring_remaining)
+        self.assertGreater(results[0], SPRING_IMMUNITY_DURATION - 0.5)
+        self.assertLess(results[0], SPRING_IMMUNITY_DURATION)
+        self.assertAlmostEqual(results[0], results[1])
