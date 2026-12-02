@@ -121,6 +121,7 @@ def update_game(game: Game, dt: float, input_state):
             game.level.get_platforms(),
             game.level.get_obstacles(),
             game.items.get_items(),
+            effects=game.items,
         )
         for event in collision_events:
             handle_game_event(game, event)
