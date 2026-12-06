@@ -66,7 +66,7 @@ HUD는 시작 높이 대비 최대 상승 높이 100 단위마다 1점을 부여
 
 프로그램은 기능별로 파일과 클래스를 분리하고 main.py에서 객체를 생성하여 통합하는 구조로 설계하였다. Game 객체는 Player, Level, ItemManager, HUD, Renderer의 참조와 현재 게임 상태를 보관한다. 각 모듈은 정해진 인터페이스를 통해 필요한 데이터를 전달받아 자신의 역할을 수행한다.
 
-![핵심 모듈 구성](image/module-structure.jpg)
+![핵심 모듈 구성](image/module-structure.png)
 
 *그림 3-1. 핵심 모듈 구성 및 main.py의 호출 관계*
 
